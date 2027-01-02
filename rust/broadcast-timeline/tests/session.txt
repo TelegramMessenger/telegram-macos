@@ -1,0 +1,1399 @@
+= listener: the first tick comes at once and the next ones every half a second
+> open 0 - 4059000000000000
+< wait 1 0
+> timer 0 - 4059000000000000 1
+< wait 2 3fe0000000000000
+> timer 0 - 4059200000000000 2
+< wait 3 3fe0000000000000
+= listener: a broadcast plays at once and is connected at the next tick
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+= listener: a tick before the first mode reports nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> timer 0 - 4059000000000000 1
+< wait 2 3fe0000000000000
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 3
+< state 0 0 broadcast
+> timer 0 - 4059200000000000 2
+< state 1 0 broadcast
+< wait 4 3fe0000000000000
+= listener: the same mode again changes nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 broadcast 1
+= listener: the mode none set again changes nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 none 0
+> mode 0 - 4059000000000000 none 1
+= listener: leaving a broadcast without keep stops it at once
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+= listener: a kept broadcast plays until the call connects
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 1
+< state 1 1 none
+> mode 0 416e848000000000 4059000000000000 rtc 0
+< state 1 1 rtc
+> rtc 0 416e848000000000 4059000000000000 1
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+< state 1 0 rtc
+= listener: a kept broadcast goes on loading
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 1
+< state 1 1 none
+> data 0 416e848000000000 4059000000000000 5 100000 1000 -
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 9 3ff0000000000000
+< wait 10 3ff0000000000000
+= listener: a kept broadcast that was not connected yet is connected at the next tick
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 none 1
+< state 0 0 none
+> timer 0 - 4059000000000000 1
+< state 1 1 none
+< wait 3 3fe0000000000000
+= listener: losing the connection ends a kept broadcast too
+> open 0 - 4059000000000000
+< wait 1 0
+> rtc 0 - 4059000000000000 1
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> mode 0 - 4059000000000000 rtc 1
+< state 1 1 rtc
+> rtc 0 - 4059000000000000 0
+< playing 0
+< cancel 2
+< state 0 0 rtc
+= listener: a kept broadcast stays kept when the call comes back to it
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> mode 0 - 4059000000000000 none 1
+< state 1 1 none
+> mode 0 - 4059000000000000 broadcast 0
+< state 0 0 broadcast
+> timer 0 - 4059200000000000 3
+< state 1 0 broadcast
+< wait 4 3fe0000000000000
+> rtc 0 - 4059200000000000 1
+< playing 0
+< cancel 2
+= listener: the same connection again is not heard
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> mode 0 - 4059000000000000 none 1
+< state 1 1 none
+> rtc 0 - 4059000000000000 0
+> rtc 0 - 4059000000000000 1
+< playing 0
+< cancel 2
+< state 0 0 none
+> rtc 0 - 4059000000000000 1
+= listener: a connection does not end a broadcast that is not kept
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> rtc 0 - 4059000000000000 1
+> rtc 0 - 4059000000000000 0
+= listener: keep means nothing when no broadcast plays
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 rtc 1
+< state 0 0 rtc
+= listener: a mode can be set from inside the state
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+>> mode 0 - 4059000000000000 rtc 1
+< state 1 1 rtc
+< wait 3 3fe0000000000000
+= listener: a broadcast left from inside the state is over before the next tick
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+>> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+< wait 3 3fe0000000000000
+= listener: a stop from inside the state sets no other tick
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+>> stop 0 - 4059000000000000
+< playing 0
+< cancel 2
+= listener: a stop cancels the tick once and a late tick is not heard
+> open 0 - 4059000000000000
+< wait 1 0
+> stop 0 - 4059000000000000
+< cancel 1
+> timer 0 - 4059000000000000 1
+> stop 0 - 4059000000000000
+= listener: a stop ends the play and reports no state
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> stop 0 416e848000000000 4059000000000000
+< cancel 3
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+= listener: a stop ends a kept broadcast
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 1
+< state 1 1 none
+> stop 0 416e848000000000 4059000000000000
+< cancel 3
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+= listener: a stop while the call joins again ends the play
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> stop 0 416e848000000000 4059000000000000
+< cancel 3
+< playing 0
+< cancel 7
+< cancel 6
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+= listener: a stopped session hears nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> stop 0 416e848000000000 4059000000000000
+< cancel 3
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+> rtc 0 416e848000000000 4059000000000000 1
+> channels 0 416e848000000000 4059000000000000 a:0:0
+> network 1 - 4059000000000000 wifi
+= listener: the end of a play stops the engine first, then the requests, then reports the state
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 0
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+< state 0 0 none
+= listener: a play that waits for the edge can end
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+= listener: a part that waits for an earlier one is never given when the play ends
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 5 100000 1000 -
+< load 6 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 0
+< playing 0
+< cancel 4
+< cancel 6
+< state 0 0 none
+= listener: a new play starts from the live edge of its own time
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 0
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+< state 0 0 none
+> mode 0 416e848000000000 4060400000000000 broadcast 0
+< playing 1
+< edge 9
+< state 0 0 broadcast
+> edge 0 416e848000000000 4060400000000000 9 130000
+< load 10 127000:0:0
+< load 11 128000:0:0
+= listener: a part that comes after the end of its play changes nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 4
+< cancel 5
+< state 0 0 none
+> data 0 - 4059000000000000 4 100000 1000 -
+= listener: a part that the last play asked for changes nothing in the new one
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 4
+< cancel 5
+< state 0 0 none
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 6
+< state 0 0 broadcast
+> data 0 - 4059000000000000 4 100000 1000 -
+= listener: the live edge that the last play asked for changes nothing in the new one
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 3
+< state 0 0 broadcast
+> edge 0 - 4059000000000000 2 100000
+= listener: a timer that the last play set changes nothing in the new one
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 0
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+< state 0 0 none
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< playing 1
+< edge 9
+< state 0 0 broadcast
+> timer 0 416e848000000000 4059000000000000 6
+= listener: channels set before the first play are loaded in it
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+= listener: channels stay for the next play
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 3
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 4 3fe0000000000000
+> edge 0 - 4059000000000000 3 100000
+< load 5 97000:0:0
+< load 6 98000:0:0
+> data 0 - 4059000000000000 5 100000 1000 a:1
+< audio 97000 5
+< play 97000 4059000000000000 0
+< wait 7 3fb999999999999a
+< wait 8 3ff0000000000000
+< load 9 99000:0:0
+< load 10 99000:1:1
+= listener: channels changed between two plays are loaded in the next one
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> mode 0 - 4059000000000000 none 0
+< playing 0
+< cancel 2
+< state 0 0 none
+> channels 0 - 4059000000000000 b:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 3
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 4 3fe0000000000000
+> edge 0 - 4059000000000000 3 100000
+< load 5 97000:0:0
+< load 6 98000:0:0
+> data 0 - 4059000000000000 5 100000 1000 a:1,b:2
+< audio 97000 5
+< play 97000 4059000000000000 0
+< wait 7 3fb999999999999a
+< wait 8 3ff0000000000000
+< load 9 99000:0:0
+< load 10 99000:1:2
+= listener: channels changed while the call joins again are loaded after it
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1,b:2
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< cancel 9
+< ask-rejoin
+> channels 0 416e848000000000 4059000000000000 b:0:0
+< cancel 7
+< wait 10 3ff0000000000000
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 11 98000:0:0
+< load 12 98000:1:2
+< load 13 99000:0:0
+< load 14 99000:1:2
+= listener: a new network asks for nothing by itself
+> open 0 - 4059000000000000
+< wait 1 0
+> network 1 - 4059000000000000 wifi
+> mode 1 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 1 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 1 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 1 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> network 2 - 4059000000000000 none
+> mode 2 - 4059000000000000 none 0
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 5
+< cancel 8
+< state 0 0 none
+> network 1 416e848000000000 4059000000000000 wifi
+= listener: each network has its own speed
+> open 0 - 4059000000000000
+< wait 1 0
+> network 1 - 4059000000000000 wifi
+> channels 1 - 4059000000000000 a:0:2
+> mode 1 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 1 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 1 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 1 - 4059800000000000 4 1000 1000 a:1
+< audio 97000 4
+< play 97000 4059800000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+> network 2 - 4059800000000000 none
+> data 2 - 4059800000000000 5 1000 1000 a:1
+< audio 98000 5
+< play 98000 4059c00000000000 0
+< cancel 7
+< wait 10 3ff0000000000000
+< load 11 100000:0:0
+< load 12 100000:3:1
+= listener: a channel named twice is loaded twice and the part that comes later is given
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0,a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+< load 10 99000:1:1
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 11 3ff0000000000000
+< wait 12 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 9 100000 - -
+< cancel 11
+< wait 13 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 10 100000 - -
+< cancel 13
+< wait 14 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1
+< audio 99000 8
+< video 99000 a 10
+< cancel 14
+< wait 15 3ff0000000000000
+= listener: a channel named twice is loaded twice and the later part may come too late to be given
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0,a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+< load 10 99000:1:1
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 11 3ff0000000000000
+< wait 12 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1
+< cancel 11
+< wait 13 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 9 100000 - -
+< audio 99000 8
+< video 99000 a 9
+< cancel 13
+< wait 14 3ff0000000000000
+> data 0 41745d59c286d4fb 4059000000000000 10 100000 - -
+= listener: a channel named twice with different limits is loaded in the higher quality
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0,a:2:2
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:3:1
+< load 10 99000:3:1
+= listener: sound is given to the engine before the engine is told to play it
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+= listener: a better video that comes later is given without the sound again
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 10 3ff0000000000000
+< wait 11 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1
+< cancel 10
+< wait 12 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 9 100000 - -
+< audio 99000 8
+< video 99000 a 9
+< cancel 12
+< wait 13 3ff0000000000000
+> channels 0 41745d59c286d4fb 4059000000000000 a:2:2
+< load 14 99000:3:1
+< cancel 13
+< wait 15 3ff0000000000000
+> data 0 41745d59c286d4fb 4059000000000000 14 100000 - -
+< video 99000 a 14
+= listener: a video that nobody watches any more is not given
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+> data 0 416e848000000000 4059000000000000 9 100000 - -
+< cancel 7
+< wait 10 3ff0000000000000
+> channels 0 416e848000000000 4059000000000000 -
+< cancel 10
+< wait 11 3ff0000000000000
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 11
+< wait 12 3ff0000000000000
+< wait 13 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1
+< audio 99000 8
+< cancel 12
+< wait 14 3ff0000000000000
+= listener: when the sound cannot be read the play still starts
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> unread 0 - 4059000000000000 4 100000
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+= listener: when a video cannot be read the sound is still given
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 10 3ff0000000000000
+< wait 11 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1
+< cancel 10
+< wait 12 3ff0000000000000
+> unread 0 416e847fffffffe3 4059000000000000 9 100000
+< audio 99000 8
+< cancel 12
+< wait 13 3ff0000000000000
+= listener: two names with one channel get the same part
+> open 0 - 4059000000000000
+< wait 1 0
+> channels 0 - 4059000000000000 a:0:0,b:0:0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 a:1,b:1
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+< load 9 99000:1:1
+< load 10 99000:1:1
+> data 0 416e848000000000 4059000000000000 5 100000 1000 a:1,b:1
+< audio 98000 5
+< play 98000 4059400000000000 0
+< cancel 7
+< wait 11 3ff0000000000000
+< wait 12 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 8 100000 1000 a:1,b:1
+< cancel 11
+< wait 13 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 9 100000 - -
+< cancel 13
+< wait 14 3ff0000000000000
+> data 0 416e847fffffffe3 4059000000000000 10 100000 - -
+< audio 99000 8
+< video 99000 a 10
+< video 99000 b 10
+< cancel 14
+< wait 15 3ff0000000000000
+= listener: a part that comes twice before it is given is given from the later answer
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 5 100000 1000 -
+< load 6 99000:0:0
+> data 0 416e848000000000 4059000000000000 5 100000 1000 -
+> data 0 416e848000000000 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< audio 98000 5.2
+< play 97000 4059000000000000 0
+< wait 7 3fb999999999999a
+< play 98000 4059400000000000 0
+< wait 8 3ff0000000000000
+< wait 9 3ff0000000000000
+= listener: a part that comes again after it was given asks for nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> data 0 416e848000000000 4059000000000000 4 100000 1000 -
+= listener: an answer to a cancelled request does not stand in for the new one
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> resync 0 - 4059000000000000 5 4059000000000000
+< cancel 4
+< load 6 97000:0:0
+< load 7 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+> data 0 - 4059000000000000 6 100000 1000 -
+< audio 97000 6
+< play 97000 4059000000000000 0
+< wait 8 3fb999999999999a
+< wait 9 3ff0000000000000
+< load 10 99000:0:0
+= listener: a live edge that is answered inside its request is taken when the request returns
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+>> edge 0 - 4059000000000000 2 100000
+< load 3 97000:0:0
+< load 4 98000:0:0
+< state 0 0 broadcast
+= listener: a live edge that is refused inside its request is asked again after a second
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+>> edge 0 - 4059000000000000 2 -
+< wait 3 3ff0000000000000
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 4 3fe0000000000000
+> timer 0 - 4059200000000000 4
+< wait 5 3fe0000000000000
+> timer 0 - 4059400000000000 3
+< edge 6
+> timer 0 - 4059400000000000 5
+< wait 7 3fe0000000000000
+= listener: a part that is not ready inside its request is asked again after a tenth
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+>> notready 0 - 4059000000000000 4
+< wait 5 3fb999999999999a
+< load 6 98000:0:0
+> timer 0 - 4059066666666666 5
+< load 7 97000:0:0
+= listener: a part that comes inside its request is given at once
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+>> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 5 3fb999999999999a
+< wait 6 3ff0000000000000
+< load 7 98000:0:0
+< load 8 99000:0:0
+= listener: a part that says join again inside its request stops the loading
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+>> rejoin 0 - 4059000000000000 4
+< ask-rejoin
+= listener: of two answers inside one request the last one counts
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+>> edge 0 - 4059000000000000 2 -
+>> edge 0 - 4059000000000000 2 100000
+< load 3 97000:0:0
+< load 4 98000:0:0
+< state 0 0 broadcast
+= listener: while the call joins again, its none does not stop the broadcast
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 none 0
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 9 98000:0:0
+< load 10 99000:0:0
+= listener: a call that joins again without a none loads on
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 9 98000:0:0
+< load 10 99000:0:0
+= listener: after the call joined again, the next none stops the broadcast
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 none 0
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 9 98000:0:0
+< load 10 99000:0:0
+> mode 0 416e848000000000 4059000000000000 none 0
+< playing 0
+< cancel 7
+< cancel 6
+< cancel 9
+< cancel 10
+< state 0 0 none
+= listener: while the call joins again, rtc ends the broadcast
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 rtc 0
+< playing 0
+< cancel 7
+< cancel 6
+< state 0 0 rtc
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< playing 1
+< edge 9
+< state 0 0 broadcast
+= listener: while the call joins again, a none with keep still keeps the broadcast for the handoff
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 none 1
+< state 1 1 none
+> rtc 0 416e848000000000 4059000000000000 1
+< playing 0
+< cancel 7
+< cancel 6
+< state 0 0 none
+= listener: while the call joins again, another part that says join again asks for nothing
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> rejoin 0 416e848000000000 4059000000000000 8
+= listener: a part that says join again right after the call joined asks once more
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 none 0
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 9 98000:0:0
+< load 10 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 9
+< cancel 10
+< ask-rejoin
+> mode 0 416e848000000000 4059000000000000 none 0
+> mode 0 416e848000000000 4059000000000000 broadcast 0
+< load 11 98000:0:0
+< load 12 99000:0:0
+= listener: a call that comes back in time loads from where it was
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4060000000000000 broadcast 0
+< load 9 98000:0:0
+< load 10 99000:0:0
+= listener: a call that comes back too late starts at the new edge
+> open 0 - 4059000000000000
+< wait 1 0
+> mode 0 - 4059000000000000 broadcast 0
+< playing 1
+< edge 2
+< state 0 0 broadcast
+> timer 0 - 4059000000000000 1
+< state 1 0 broadcast
+< wait 3 3fe0000000000000
+> edge 0 - 4059000000000000 2 100000
+< load 4 97000:0:0
+< load 5 98000:0:0
+> data 0 - 4059000000000000 4 100000 1000 -
+< audio 97000 4
+< play 97000 4059000000000000 0
+< wait 6 3fb999999999999a
+< wait 7 3ff0000000000000
+< load 8 99000:0:0
+> rejoin 0 416e848000000000 4059000000000000 5
+< cancel 8
+< ask-rejoin
+> mode 0 416e848000000000 4060200000000000 broadcast 0
+< load 9 126000:0:0
+< load 10 127000:0:0
