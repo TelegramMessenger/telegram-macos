@@ -63,38 +63,89 @@ fn block(input: &[u8], output: &mut Vec<u8>, limit: usize) -> Result<(), Error> 
         let from = output.len() - distance;
         if distance >= matched {
             output.extend_from_within(from..from + matched);
+        } else if distance == 1 {
+            let byte = output[from];
+            output.resize(output.len() + matched, byte);
         } else {
-            for offset in 0..matched {
-                let byte = output[from + offset];
-                output.push(byte);
+            output.reserve(matched);
+            let mut left = matched;
+            while left > 0 {
+                let step = left.min(output.len() - from);
+                output.extend_from_within(from..from + step);
+                left -= step;
             }
         }
     }
     Ok(())
 }
 
-const fn body_bytes() -> [u8; 256] {
+const fn body_bytes(widths: [u8; 4]) -> [u8; 256] {
     let mut table = [0u8; 256];
     let mut byte = 0;
     while byte < 256 {
         let mut total = 0;
         let mut slot = 0;
         while slot < 4 {
-            total += match (byte >> (slot * 2)) & 3 {
-                0 => 0,
-                1 => 1,
-                2 => 2,
-                _ => 4,
-            };
+            total += widths[(byte >> (slot * 2)) & 3];
             slot += 1;
         }
-        table[byte] = total as u8;
+        table[byte] = total;
         byte += 1;
     }
     table
 }
 
-static BODY_BYTES: [u8; 256] = body_bytes();
+static BODY_BYTES_32: [u8; 256] = body_bytes([0, 1, 2, 4]);
+static BODY_BYTES_64: [u8; 256] = body_bytes([0, 2, 4, 8]);
+
+#[inline(always)]
+fn read_delta32(code: u8, body: &[u8], base: &mut usize, common: i32) -> i32 {
+    let at = *base;
+    match code {
+        0 => common,
+        1 => {
+            *base = at + 1;
+            i32::from(body[at] as i8)
+        }
+        2 => {
+            *base = at + 2;
+            i32::from(i16::from_le_bytes([body[at], body[at + 1]]))
+        }
+        _ => {
+            *base = at + 4;
+            i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
+        }
+    }
+}
+
+#[inline(always)]
+fn read_delta64(code: u8, body: &[u8], base: &mut usize, common: i64) -> i64 {
+    let at = *base;
+    match code {
+        0 => common,
+        1 => {
+            *base = at + 2;
+            i64::from(i16::from_le_bytes([body[at], body[at + 1]]))
+        }
+        2 => {
+            *base = at + 4;
+            i64::from(i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]))
+        }
+        _ => {
+            *base = at + 8;
+            i64::from_le_bytes([
+                body[at],
+                body[at + 1],
+                body[at + 2],
+                body[at + 3],
+                body[at + 4],
+                body[at + 5],
+                body[at + 6],
+                body[at + 7],
+            ])
+        }
+    }
+}
 
 pub fn integers32(input: &[u8], count: usize) -> Result<Vec<i32>, Error> {
     if count == 0 {
@@ -108,46 +159,70 @@ pub fn integers32(input: &[u8], count: usize) -> Result<Vec<i32>, Error> {
     let codes = header.advance(code_bytes)?;
     let body = &encoded[header.offset..];
     let (full, rest) = (count / 4, count % 4);
-    let mut needed: usize = codes[..full].iter().map(|&byte| usize::from(BODY_BYTES[usize::from(byte)])).sum();
+    let mut needed: usize = codes[..full].iter().map(|&byte| usize::from(BODY_BYTES_32[usize::from(byte)])).sum();
     if rest > 0 {
-        needed += usize::from(BODY_BYTES[usize::from(codes[full] & ((1u16 << (rest * 2)) - 1) as u8)]);
+        needed += usize::from(BODY_BYTES_32[usize::from(codes[full] & ((1u16 << (rest * 2)) - 1) as u8)]);
     }
-    if body.len() < needed {
+    let Some(body) = body.get(..needed) else {
         return Err(Error::Malformed);
-    }
-    let mut padded = Vec::with_capacity(needed + 4);
-    padded.extend_from_slice(&body[..needed]);
-    padded.extend_from_slice(&[0; 4]);
+    };
     let mut result = Vec::with_capacity(count);
     let mut previous = 0i32;
-    let delta = |code: u8, at: usize| -> i32 {
-        let raw = u64::from(u32::from_le_bytes([padded[at], padded[at + 1], padded[at + 2], padded[at + 3]]));
-        let shift = 64 - 8 * usize::from(CODE_WIDTH[usize::from(code)]).max(1);
-        if code == 0 { common } else { ((raw << shift) as i64 >> shift) as i32 }
-    };
     let mut base = 0usize;
     for &byte in &codes[..full] {
-        let codes4 = [byte & 3, (byte >> 2) & 3, (byte >> 4) & 3, byte >> 6];
-        let first = base;
-        let second = first + usize::from(CODE_WIDTH[usize::from(codes4[0])]);
-        let third = second + usize::from(CODE_WIDTH[usize::from(codes4[1])]);
-        let fourth = third + usize::from(CODE_WIDTH[usize::from(codes4[2])]);
-        base = fourth + usize::from(CODE_WIDTH[usize::from(codes4[3])]);
-        for (code, at) in codes4.into_iter().zip([first, second, third, fourth]) {
-            previous = previous.wrapping_add(delta(code, at));
-            result.push(previous);
-        }
+        let [d0, d1, d2, d3] = match byte {
+            0x00 => [common; 4],
+            0x55 => {
+                let raw = &body[base..base + 4];
+                base += 4;
+                [
+                    i32::from(raw[0] as i8),
+                    i32::from(raw[1] as i8),
+                    i32::from(raw[2] as i8),
+                    i32::from(raw[3] as i8),
+                ]
+            }
+            0xaa => {
+                let raw = &body[base..base + 8];
+                base += 8;
+                [
+                    i32::from(i16::from_le_bytes([raw[0], raw[1]])),
+                    i32::from(i16::from_le_bytes([raw[2], raw[3]])),
+                    i32::from(i16::from_le_bytes([raw[4], raw[5]])),
+                    i32::from(i16::from_le_bytes([raw[6], raw[7]])),
+                ]
+            }
+            0xff => {
+                let raw = &body[base..base + 16];
+                base += 16;
+                [
+                    i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]),
+                    i32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]]),
+                    i32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]]),
+                    i32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]]),
+                ]
+            }
+            _ => [
+                read_delta32(byte & 3, body, &mut base, common),
+                read_delta32((byte >> 2) & 3, body, &mut base, common),
+                read_delta32((byte >> 4) & 3, body, &mut base, common),
+                read_delta32(byte >> 6, body, &mut base, common),
+            ],
+        };
+        let v0 = previous.wrapping_add(d0);
+        let v1 = v0.wrapping_add(d1);
+        let v2 = v1.wrapping_add(d2);
+        let v3 = v2.wrapping_add(d3);
+        previous = v3;
+        result.extend_from_slice(&[v0, v1, v2, v3]);
     }
     for slot in 0..rest {
         let code = (codes[full] >> (slot * 2)) & 3;
-        previous = previous.wrapping_add(delta(code, base));
-        base += usize::from(CODE_WIDTH[usize::from(code)]);
+        previous = previous.wrapping_add(read_delta32(code, body, &mut base, common));
         result.push(previous);
     }
     Ok(result)
 }
-
-static CODE_WIDTH: [u8; 4] = [0, 1, 2, 4];
 
 pub fn integers64(input: &[u8], count: usize) -> Result<Vec<i64>, Error> {
     if count == 0 {
@@ -159,17 +234,68 @@ pub fn integers64(input: &[u8], count: usize) -> Result<Vec<i64>, Error> {
     let mut header = Cursor::new(&encoded, 0);
     let common = signed(&mut header, 8)?;
     let codes = header.advance(code_bytes)?;
-    let mut result = Vec::with_capacity(count.min(encoded.len().saturating_mul(4)));
+    let body = &encoded[header.offset..];
+    let (full, rest) = (count / 4, count % 4);
+    let mut needed: usize = codes[..full].iter().map(|&byte| usize::from(BODY_BYTES_64[usize::from(byte)])).sum();
+    if rest > 0 {
+        needed += usize::from(BODY_BYTES_64[usize::from(codes[full] & ((1u16 << (rest * 2)) - 1) as u8)]);
+    }
+    let Some(body) = body.get(..needed) else {
+        return Err(Error::Malformed);
+    };
+    let mut result = Vec::with_capacity(count);
     let mut previous = 0i64;
-    for index in 0..count {
-        let code = (codes[index >> 2] >> ((index & 3) * 2)) & 3;
-        let delta = match code {
-            0 => common,
-            1 => signed(&mut header, 2)?,
-            2 => signed(&mut header, 4)?,
-            _ => signed(&mut header, 8)?,
+    let mut base = 0usize;
+    for &byte in &codes[..full] {
+        let [d0, d1, d2, d3] = match byte {
+            0x00 => [common; 4],
+            0x55 => {
+                let raw = &body[base..base + 8];
+                base += 8;
+                [
+                    i64::from(i16::from_le_bytes([raw[0], raw[1]])),
+                    i64::from(i16::from_le_bytes([raw[2], raw[3]])),
+                    i64::from(i16::from_le_bytes([raw[4], raw[5]])),
+                    i64::from(i16::from_le_bytes([raw[6], raw[7]])),
+                ]
+            }
+            0xaa => {
+                let raw = &body[base..base + 16];
+                base += 16;
+                [
+                    i64::from(i32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]])),
+                    i64::from(i32::from_le_bytes([raw[4], raw[5], raw[6], raw[7]])),
+                    i64::from(i32::from_le_bytes([raw[8], raw[9], raw[10], raw[11]])),
+                    i64::from(i32::from_le_bytes([raw[12], raw[13], raw[14], raw[15]])),
+                ]
+            }
+            0xff => {
+                let raw = &body[base..base + 32];
+                base += 32;
+                [
+                    i64::from_le_bytes([raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7]]),
+                    i64::from_le_bytes([raw[8], raw[9], raw[10], raw[11], raw[12], raw[13], raw[14], raw[15]]),
+                    i64::from_le_bytes([raw[16], raw[17], raw[18], raw[19], raw[20], raw[21], raw[22], raw[23]]),
+                    i64::from_le_bytes([raw[24], raw[25], raw[26], raw[27], raw[28], raw[29], raw[30], raw[31]]),
+                ]
+            }
+            _ => [
+                read_delta64(byte & 3, body, &mut base, common),
+                read_delta64((byte >> 2) & 3, body, &mut base, common),
+                read_delta64((byte >> 4) & 3, body, &mut base, common),
+                read_delta64(byte >> 6, body, &mut base, common),
+            ],
         };
-        previous = previous.wrapping_add(delta);
+        let v0 = previous.wrapping_add(d0);
+        let v1 = v0.wrapping_add(d1);
+        let v2 = v1.wrapping_add(d2);
+        let v3 = v2.wrapping_add(d3);
+        previous = v3;
+        result.extend_from_slice(&[v0, v1, v2, v3]);
+    }
+    for slot in 0..rest {
+        let code = (codes[full] >> (slot * 2)) & 3;
+        previous = previous.wrapping_add(read_delta64(code, body, &mut base, common));
         result.push(previous);
     }
     Ok(result)

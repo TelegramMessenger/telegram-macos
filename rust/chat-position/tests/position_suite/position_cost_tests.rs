@@ -1,3 +1,4 @@
+use telegram_chat_position::row_plan::{RowChanges, RowWindow, WindowRow, plan};
 use telegram_chat_position::*;
 
 use super::support::harness::row_hits;
@@ -338,6 +339,68 @@ fn testLoadingOverlappingPagesKeepsTheReadingPosition() {
             let hits = row_hits(&driver.engine);
             assert_eq!(hits.iter().find(|h| h.key() == history[idx].key).map(RowHit::index), Some(0));
             index -= 100;
+        }
+    }
+}
+
+#[test]
+fn testSparseRunDeletionMatchesTheWindow() {
+    let lines = Viewport::default().lines();
+    let window = rows(400);
+    let middle = window[200].key;
+    let to_window_rows = |specs: &[RowSpec]| -> Vec<WindowRow> {
+        specs
+            .iter()
+            .map(|r| WindowRow { key: r.key, height_px: r.height_px(), flags: r.flags, order: Some(r.order), location: ChangeLocation::End })
+            .collect()
+    };
+    let run = |row_window: RowWindow, fallback: &[RowSpec], animated: bool| -> (Decision, Driver, bool) {
+        let mut driver = Driver::new(lines, window.clone());
+        let jid = driver.engine.mint_intent_id();
+        driver.apply(&PositionTransaction {
+            intents: vec![Intent::new(
+                jid,
+                IntentKind::Jump(Jump::new(
+                    JumpTarget::Loaded(middle),
+                    JumpPlacement::Center,
+                    None,
+                    animated,
+                    Some(HighlightRequest::new(HighlightKind::Message, 0)),
+                    true,
+                )),
+            )],
+            ..PositionTransaction::new()
+        });
+        let mut tx = PositionTransaction { window: Some(WindowEdges::WHOLE), ..PositionTransaction::new() };
+        let retried = plan(&driver.engine, &mut tx, row_window, true).is_none();
+        if retried {
+            plan(&driver.engine, &mut tx, RowWindow::Full(to_window_rows(fallback)), true).unwrap();
+        }
+        let decision = driver.apply(&tx);
+        (decision, driver, retried)
+    };
+    let mut cases: Vec<Vec<RowKey>> = [0..80, 188..214, 200..400, 350..400, 0..400]
+        .into_iter()
+        .map(|r| window[r].iter().map(|s| s.key).collect())
+        .collect();
+    cases.push([210, 211, 209, 209, 900, 199, 200, 201, 214, 1, 2, 0].into_iter().map(RowKey).collect());
+    for keys in cases {
+        for animated in [false, true] {
+            let kept: Vec<RowSpec> = window.iter().copied().filter(|r| !keys.contains(&r.key)).collect();
+            let (ref_d, old, ref_retried) = run(RowWindow::Full(to_window_rows(&kept)), &kept, animated);
+            assert!(!ref_retried);
+            let changes = RowWindow::Changes(RowChanges { count: kept.len(), removed: keys.clone(), ..RowChanges::default() });
+            let (res, new, retried) = run(changes, &kept, animated);
+            assert_eq!(retried, keys.len() != window.len() - kept.len());
+            assert_eq!(res.offset_px, ref_d.offset_px);
+            assert_eq!(res.anchor, ref_d.anchor);
+            assert_eq!(res.mode, ref_d.mode);
+            assert_eq!(res.navigation, ref_d.navigation);
+            assert_eq!(res.highlights, ref_d.highlights);
+            assert_eq!(res.cancelled_timers, ref_d.cancelled_timers);
+            assert_eq!(res.hold_release, ref_d.hold_release);
+            assert_eq!(new.engine.row_count(), old.engine.row_count());
+            assert_eq!(row_hits(&new.engine), row_hits(&old.engine));
         }
     }
 }
