@@ -23,6 +23,7 @@ state albumLimit = nil from account.config("stories_album_stories_limit")
 state data = nil from stories.albumItems()
 state width = 380
 state selection = []
+state requestedPage = nil
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -45,8 +46,14 @@ func overLimit() = any(changes(), s => s.on) && selectedCount() > selectionLimit
 on change(name) {
     if name == "data" && isReady() {
         selection = filter(selection, s => known(s.id) || data.list.hasMore)
-        if any(changes(), s => !known(s.id)) && data.list.hasMore && !data.list.isLoading {
-            stories.loadAlbumItems()
+        if !data.list.hasMore || !any(changes(), s => !known(s.id)) {
+            requestedPage = nil
+        } else if !data.list.isLoading {
+            let page = [count(data.items), last(data.items)?.id]
+            if requestedPage != page {
+                requestedPage = page
+                stories.loadAlbumItems()
+            }
         }
     }
 }

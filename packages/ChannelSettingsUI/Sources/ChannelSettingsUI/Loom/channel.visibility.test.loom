@@ -265,6 +265,27 @@ test "reselecting public keeps the existing address and saves the forwarding cha
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": false, "joinToSend": nil, "approve": nil]], count: 1)
 }
 
+test "an unanswered public link check can be retried without retyping or saving" {
+    set(data: ["ready": true, "kind": "broadcast", "addressName": "harbour", "prefix": "t.me/", "usernames": []], selected: "public")
+    handle("typed", args: ["ada_news"])
+    set(rawCheck: ["username": "ada_news", "kind": "checking"])
+    advance(20000)
+    handle("typed", args: ["ada_daily"])
+    set(rawCheck: ["username": "ada_daily", "kind": "checking"])
+    advance(10000)
+    expect(!element("retryUsername").exists && !doneEnabled())
+    advance(20000)
+    expect(element("retryUsername").exists && username == "ada_daily" && !doneEnabled())
+    tap("retryUsername")
+    expectCall("peers.checkPublicName", args: ["ada_daily", ""], count: 2)
+    set(rawCheck: ["username": "ada_news", "kind": "availability", "availability": "available"])
+    expect(!doneEnabled())
+    set(rawCheck: ["username": "ada_daily", "kind": "availability", "availability": "available"])
+    advance(30000)
+    expect(doneEnabled() && !element("retryUsername").exists)
+    expectCall("peers.setVisibility", count: 0)
+}
+
 test "a pasted link or name is checked as the name in it" {
     set(data: ["ready": true, "kind": "broadcast", "addressName": "harbour", "prefix": "t.me/", "usernames": []], selected: "public")
     handle("typed", args: ["https://t.me/ada_news/"])

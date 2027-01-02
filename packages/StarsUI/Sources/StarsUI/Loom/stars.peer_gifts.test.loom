@@ -177,6 +177,24 @@ test "a full collection does not offer more gifts" {
     expect(!element("add-gifts-panel").exists)
 }
 
+test "an old gift menu cannot undo a collection or pin change from another window" {
+    fixture("collections")
+    set(data: [...data, "selectedCollection": -1, "gifts": [["key": "card", "hasReference": true, "isUnique": true, "pinned": false, "collectionIds": [], "giftId": "9"]]])
+    handle("giftMenu", args: ["card"])
+    set(data: [...data, "gifts": [[...data.gifts[0], "collectionIds": [7]]]])
+    handle("giftMenuPicked", args: ["c:7"])
+    handle("giftMenuPicked", args: ["c:7"])
+    expectCall("gifts.toggleMembership", count: 0)
+    handle("giftMenu", args: ["card"])
+    set(data: [...data, "gifts": [[...data.gifts[0], "pinned": true]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    handle("giftMenu", args: ["card"])
+    set(data: [...data, "gifts": [[...data.gifts[0], "collectionIds": []]]])
+    handle("giftMenuPicked", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["card"], count: 1)
+}
+
 test "the menu of a gift adds nothing to a full collection and still removes from it" {
     fixture("collections")
     set(collectionGiftsLimit: 2, menuGiftKey: "new", data: [...data, "gifts": [["key": "new", "collectionIds": [9]], ["key": "old", "collectionIds": [7]]]])

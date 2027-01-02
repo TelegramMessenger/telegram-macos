@@ -43,6 +43,7 @@ state data = [
 state width = 0
 state pendingDeleteCollection = -1
 state menuGiftKey = ""
+state menuGiftState = nil
 state menuCollectionId = -1
 
 func hasAccess() = data.ownProfile || data.creator
@@ -169,12 +170,18 @@ on giftMenu(key) {
     let gift = findGift(key)
     if gift != nil && gift.hasReference {
         menuGiftKey = key
+        menuGiftState = ["pinned": gift.pinned, "worn": gift.giftId == data.wornGiftId, "collections": gift.collectionIds]
         ui.menu("giftMenuPicked", giftMenuItems(gift))
     }
 }
 
 on giftMenuPicked(action) {
     let gift = findGift(menuGiftKey)
+    let shown = menuGiftState
+    if shown != nil {
+        menuGiftKey = ""
+        menuGiftState = nil
+    }
     if gift != nil {
         if action == "newCollection" {
             if !hasCollectionRoom() {
@@ -183,6 +190,7 @@ on giftMenuPicked(action) {
             }
             emit("newCollection", gift.key)
         } else if action == "pin" {
+            if shown != nil && shown.pinned != gift.pinned { return }
             let limit = pinnedLimit ?? 6
             if gift.pinned || data.pinnedCount < limit {
                 gifts.togglePin(gift.key)
@@ -191,6 +199,7 @@ on giftMenuPicked(action) {
             }
         } else if action == "wear" {
             let worn = gift.giftId == data.wornGiftId
+            if shown != nil && shown.worn != worn { return }
             if !worn && data.ownProfile && premium == false {
                 ui.toast(l10n("Gift.Unique.Needs.Premium"), nil, ["link": "wearPremium"])
             } else if !worn && !data.ownProfile && (data.boostLevel ?? 0) < (wearLevel ?? 8) {
@@ -207,6 +216,7 @@ on giftMenuPicked(action) {
             navigate.transferGift(gift.key)
         } else {
             let col = first(data.collections, c => "c:\(c.id)" == action)
+            if col != nil && shown != nil && contains(shown.collections, col.id) != contains(gift.collectionIds, col.id) { return }
             if col != nil && !contains(gift.collectionIds, col.id) && !hasGiftRoom(col) {
                 ui.toast(l10n("Select.Gifts.LimitReached"))
             } else if col != nil {

@@ -29,7 +29,9 @@ state selected = nil
 state username = ""
 state edited = false
 state validation = nil
-state rawCheck = nil from peers.checkPublicName(edited && username != "" && username != ownName() ? username : "", peerId)
+state expiredName = ""
+state checkTimer = nil
+state rawCheck = nil from peers.checkPublicName(checkName(), peerId)
 state forwarding = nil
 state joinToSend = nil
 state approve = nil
@@ -72,9 +74,21 @@ func checkRecord() = validation != nil ? validation
         "format": rawCheck.format ?? ""
     ] : nil)
 
+func checkName() = edited && username != expiredName && username != ownName() ? username : ""
+func checkingName() = checkName() != "" && (!currentCheck() || checkRecord().status == "checking") ? username : ""
+func watchCheck() {
+    checkTimer.cancel()
+    let name = checkingName()
+    if name != "" {
+        checkTimer = after(30) {
+            if checkingName() == name { expiredName = name }
+        }
+    }
+}
+
 func currentCheck() {
     let check = checkRecord()
-    return check != nil && (!edited || check.name == username)
+    return check != nil && (!edited || (check.name == username && username != expiredName))
 }
 
 func doneEnabled() {
@@ -141,6 +155,7 @@ on typed(value) {
     if busy == "save" { return }
     edited = true
     username = usernames.typed(value)
+    expiredName = ""
     validation = nil
     bar = barState()
     if username != "" && username != ownName() {
@@ -488,7 +503,9 @@ component PublicLinkSection(groupBranch) {
     } else {
         let check = checkRecord()
         UsernameInput()
-        if showStatus() {
+        if expiredName != "" && expiredName == username {
+            ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryUsername").onTap { expiredName = "" }
+        } else if showStatus() {
             Label(text: validationText(check), role: .caption, tone: validationTone(check)).accessibility(role: "").markdown().onLink { emit("link", url) }
                 .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).id("status")
         }
@@ -603,4 +620,4 @@ SettingsPage(sections: [
             Spacer()
         }
     }
-}
+}.onChange(of: checkingName()) { watchCheck() }
