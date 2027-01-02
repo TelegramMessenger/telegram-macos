@@ -1,8 +1,13 @@
+use crate::parts::{share, threads_for};
 use crate::scan::Scan;
 use crate::stream::{Writer, frame, header, ordered, quantization, segment};
 use crate::transform::{Block, Quantizer, Tile};
 use std::array;
 use std::ops::Range;
+
+const THREAD_PIXELS: usize = 1 << 16;
+const PARALLEL_CHUNK_STRIPS: usize = 32;
+const WRITE_THREAD_TOKENS: usize = 1 << 15;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Layout {
@@ -20,8 +25,88 @@ pub fn encode(width: i64, height: i64, pixels: &[u8], quality: f32, layout: Layo
     if !fits(width, height) || pixels.len() != (width * height * 4) as usize {
         return None;
     }
-    let stride = width as usize * 4;
-    encode_rows(width, height, quality, layout, |lines| pixels.get(lines.start * stride..lines.end * stride))
+    let threads = threads_for((width * height) as usize / THREAD_PIXELS, 0);
+    if threads <= 1 {
+        let stride = width as usize * 4;
+        return encode_rows(width, height, quality, layout, |lines| pixels.get(lines.start * stride..lines.end * stride));
+    }
+    let mut encoder = Encoder::new(width, height, quality, layout)?;
+    let w = encoder.width;
+    let h = encoder.height;
+    let stride = w * 4;
+    let total_strips = h.div_ceil(16);
+    let mut strip_blocks: Vec<Option<StripBlocks>> = Vec::with_capacity(PARALLEL_CHUNK_STRIPS);
+    for chunk_start in (0..total_strips).step_by(PARALLEL_CHUNK_STRIPS) {
+        let chunk_end = (chunk_start + PARALLEL_CHUNK_STRIPS).min(total_strips);
+        strip_blocks.clear();
+        strip_blocks.resize_with(chunk_end - chunk_start, || None);
+        let quant = &encoder.quant;
+        let layout = encoder.layout;
+        share(threads, strip_blocks.iter_mut().enumerate(), |(offset, slot)| {
+            let strip_index = chunk_start + offset;
+            let y0 = strip_index * 16;
+            let y1 = (y0 + 16).min(h);
+            let rows = pixels[y0 * stride..y1 * stride].as_chunks::<4>().0;
+            let blocks = match layout {
+                Layout::Bgrx => convert_strip::<false>(rows, w, quant),
+                Layout::PremultipliedRgba => convert_strip::<true>(rows, w, quant),
+            };
+            *slot = Some(blocks);
+        });
+        encoder.scans.add_converted(&strip_blocks, threads);
+        encoder.next_row = (chunk_end * 16).min(h);
+    }
+    encoder.finish()
+}
+
+struct StripBlocks {
+    luma: Vec<Block>,
+    chroma: [Vec<Block>; 2],
+    dcs: Vec<[i32; 6]>,
+    has_ac: bool,
+}
+
+fn convert_strip<const RGBA: bool>(rows: &[[u8; 4]], width: usize, quant: &[Quantizer; 2]) -> StripBlocks {
+    let blocks_x = width.div_ceil(16);
+    let has_bottom = rows.len() > width * 8;
+    let luma_count = width.div_ceil(8);
+    let mut luma = Vec::with_capacity(if has_bottom { luma_count * 2 } else { luma_count });
+    let mut bottom = Vec::with_capacity(if has_bottom { luma_count } else { 0 });
+    let mut cb = Vec::with_capacity(blocks_x);
+    let mut cr = Vec::with_capacity(blocks_x);
+    let mut dcs = Vec::with_capacity(blocks_x);
+    let mut has_ac = false;
+    for left in (0..width).step_by(16) {
+        let tile = Tile::read::<RGBA>(rows, width, left);
+        let mut dc = [0i32; 6];
+        for (i, samples) in tile.luma.iter().enumerate() {
+            if i >= 2 && !has_bottom {
+                dc[i] = dc[1];
+            } else if i % 2 == 1 && left + 8 >= width {
+                dc[i] = dc[i - 1];
+            } else {
+                let block = quant[0].convert(samples);
+                dc[i] = block.dc;
+                has_ac |= block.present[0] != 0;
+                if i < 2 {
+                    luma.push(block);
+                } else {
+                    bottom.push(block);
+                }
+            }
+        }
+        let b0 = quant[1].convert(&tile.chroma[0]);
+        dc[4] = b0.dc;
+        has_ac |= b0.present[0] != 0;
+        cb.push(b0);
+        let b1 = quant[1].convert(&tile.chroma[1]);
+        dc[5] = b1.dc;
+        has_ac |= b1.present[0] != 0;
+        cr.push(b1);
+        dcs.push(dc);
+    }
+    luma.extend(bottom);
+    StripBlocks { luma, chroma: [cb, cr], dcs, has_ac }
 }
 
 pub struct Encoder {
@@ -177,20 +262,127 @@ impl Scans {
         self.refinement.put(&mut self.dc_bits, 0, low, 6);
     }
 
+    fn add_converted(&mut self, strips: &[Option<StripBlocks>], threads: usize) {
+        let [l0, l1, l2, l3] = &mut self.luma;
+        let [[cb0, cb1], [cr0, cr1]] = &mut self.chroma;
+        let dc_scan = &mut self.dc;
+        let previous = &mut self.previous;
+        let refinement = &mut self.refinement;
+        let dc_bits = &mut self.dc_bits;
+        let mut run_l01 = || {
+            for strip in strips.iter().flatten() {
+                for block in &strip.luma {
+                    l0.first(block, 1, 5, 2);
+                    l1.first(block, 6, 63, 2);
+                }
+            }
+        };
+        let mut run_l2 = || {
+            for strip in strips.iter().flatten() {
+                for block in &strip.luma {
+                    l2.refine(block, 1);
+                }
+            }
+        };
+        let mut run_l3 = || {
+            for strip in strips.iter().flatten() {
+                for block in &strip.luma {
+                    l3.refine(block, 0);
+                }
+            }
+        };
+        let mut run_chroma_dc = || {
+            for strip in strips.iter().flatten() {
+                for block in &strip.chroma[0] {
+                    cb0.first(block, 1, 63, 1);
+                    cb1.refine(block, 0);
+                }
+                for block in &strip.chroma[1] {
+                    cr0.first(block, 1, 63, 1);
+                    cr1.refine(block, 0);
+                }
+                for &dc in &strip.dcs {
+                    let mut low = 0;
+                    for (i, value) in dc.into_iter().enumerate() {
+                        let component = i.saturating_sub(3);
+                        let level = value >> 1;
+                        let delta = level - previous[component];
+                        previous[component] = level;
+                        let size = 32 - delta.unsigned_abs().leading_zeros();
+                        let bits = (delta + (delta >> 31)) as u32 & ((1 << size) - 1);
+                        dc_scan.put(if component == 0 { size as u8 } else { 16 + size as u8 }, bits, size);
+                        low = (low << 1) | (value as u32 & 1);
+                    }
+                    refinement.put(dc_bits, 0, low, 6);
+                }
+            }
+        };
+        if threads <= 1 || !strips.iter().flatten().any(|strip| strip.has_ac) {
+            run_l01();
+            run_l2();
+            run_l3();
+            run_chroma_dc();
+            return;
+        }
+        let tasks: [&mut (dyn FnMut() + Send); 4] = [&mut run_l01, &mut run_l2, &mut run_l3, &mut run_chroma_dc];
+        share(threads, tasks.into_iter(), |task| task());
+    }
+
     fn write(mut self, file: &mut Vec<u8>) {
         let [low, high, second, third] = self.luma;
         let [[blue, blue_refine], [red, red_refine]] = self.chroma;
-        self.dc.write(file, &[3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], 0);
-        low.write(file, &[1, 1, 0, 1, 5, 2], 0x10);
-        red.write(file, &[1, 3, 1, 1, 63, 1], 0x11);
-        blue.write(file, &[1, 2, 1, 1, 63, 1], 0x11);
-        high.write(file, &[1, 1, 0, 6, 63, 2], 0x10);
-        second.write(file, &[1, 1, 0, 1, 63, 0x21], 0x10);
         self.refinement.finish(&mut self.dc_bits);
+        let total = self.dc.len_hint()
+            + low.len_hint()
+            + red.len_hint()
+            + blue.len_hint()
+            + high.len_hint()
+            + second.len_hint()
+            + red_refine.len_hint()
+            + blue_refine.len_hint()
+            + third.len_hint();
+        let threads = threads_for(total / WRITE_THREAD_TOKENS, 0);
+        if threads <= 1 {
+            self.dc.write(file, &[3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], 0);
+            low.write(file, &[1, 1, 0, 1, 5, 2], 0x10);
+            red.write(file, &[1, 3, 1, 1, 63, 1], 0x11);
+            blue.write(file, &[1, 2, 1, 1, 63, 1], 0x11);
+            high.write(file, &[1, 1, 0, 6, 63, 2], 0x10);
+            second.write(file, &[1, 1, 0, 1, 63, 0x21], 0x10);
+            segment(file, 0xda, &[3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10]);
+            file.extend_from_slice(&self.dc_bits);
+            red_refine.write(file, &[1, 3, 1, 1, 63, 0x10], 0x11);
+            blue_refine.write(file, &[1, 2, 1, 1, 63, 0x10], 0x11);
+            third.write(file, &[1, 1, 0, 1, 63, 0x10], 0x10);
+            return;
+        }
+        let jobs: [Option<(Scan, &'static [u8], u8)>; 9] = [
+            Some((self.dc, &[3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], 0)),
+            Some((low, &[1, 1, 0, 1, 5, 2], 0x10)),
+            Some((red, &[1, 3, 1, 1, 63, 1], 0x11)),
+            Some((blue, &[1, 2, 1, 1, 63, 1], 0x11)),
+            Some((high, &[1, 1, 0, 6, 63, 2], 0x10)),
+            Some((second, &[1, 1, 0, 1, 63, 0x21], 0x10)),
+            Some((red_refine, &[1, 3, 1, 1, 63, 0x10], 0x11)),
+            Some((blue_refine, &[1, 2, 1, 1, 63, 0x10], 0x11)),
+            Some((third, &[1, 1, 0, 1, 63, 0x10], 0x10)),
+        ];
+        let mut jobs = jobs;
+        let mut outputs: [Vec<u8>; 9] = array::from_fn(|_| Vec::new());
+        share(threads, jobs.iter_mut().zip(outputs.iter_mut()), |(job, out)| {
+            if let Some((scan, hdr, id)) = job.take() {
+                scan.write(out, hdr, id);
+            }
+        });
+        let total_bytes: usize = outputs.iter().map(Vec::len).sum::<usize>() + self.dc_bits.len() + 14;
+        file.reserve(total_bytes);
+        for out in &outputs[..6] {
+            file.extend_from_slice(out);
+        }
         segment(file, 0xda, &[3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10]);
         file.extend_from_slice(&self.dc_bits);
-        red_refine.write(file, &[1, 3, 1, 1, 63, 0x10], 0x11);
-        blue_refine.write(file, &[1, 2, 1, 1, 63, 0x10], 0x11);
-        third.write(file, &[1, 1, 0, 1, 63, 0x10], 0x10);
+        for out in &outputs[6..] {
+            file.extend_from_slice(out);
+        }
     }
 }

@@ -1,11 +1,13 @@
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::thread::{Builder, Scope};
 
 const MOST_THREADS: usize = 4;
+static AVAILABLE: LazyLock<usize> = LazyLock::new(|| std::thread::available_parallelism().map_or(1, usize::from));
 
 pub(crate) fn threads_for(enough_for: usize, asked: usize) -> usize {
     match asked {
-        0 => enough_for.min(MOST_THREADS).min(std::thread::available_parallelism().map_or(1, usize::from)),
+        0 if enough_for <= 1 => enough_for,
+        0 => enough_for.min(MOST_THREADS).min(*AVAILABLE),
         count => count,
     }
 }
