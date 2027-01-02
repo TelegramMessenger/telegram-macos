@@ -57,5 +57,9 @@ pub(crate) fn corrected(source: &[u8]) -> Option<Vec<u8>> {
     for (_, class) in ONE_CHARACTER.iter().filter(|(pattern, _)| *pattern == original) {
         text = Some(original.replace(class, &format!("(?:{OUTSIDE_ASCII}|{class})")));
     }
+    if original.contains(r#"@"(?:""|\\[\s\S]|"#) || original.contains(r#"@\$)"(?:""|\\[\s\S]|"#) {
+        let verbatim = original.replace(r#"(?:""|\\[\s\S]|"#, r#"(?:""|"#);
+        text = Some(verbatim.replace(r#"[^\\"])*""#, r#"[^"])*""#).replace(r#"[^\\"{])*""#, r#"[^"{])*""#));
+    }
     text.map(String::into_bytes)
 }
