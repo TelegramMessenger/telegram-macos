@@ -1,5 +1,6 @@
 use telegram_script_arguments::{
-    Kind, Value, chat_cursor, day_date, media_id, message_id, message_link, peer_id, valid,
+    Kind, Parameter, Value, chat_cursor, day_date, media_id, message_id, message_link, peer_id,
+    valid, without_hidden,
 };
 
 fn number(kind: Kind, value: i64) -> bool {
@@ -156,4 +157,20 @@ fn message_links_check_fragment_grapheme_boundaries() {
     }
     assert_eq!(message_link("t.me/abc/1#note#\u{301}"), Some(expected));
     assert_eq!(message_link("t.me/abc/1?a#\u{301}x"), Some(expected));
+}
+
+#[test]
+fn without_hidden_rejects_invalid_list_elements() {
+    let never = |_: _| false;
+    for (kind, good) in [
+        (Kind::PeerIds, "peer:0:1"),
+        (Kind::MessageIds, "message:0:1:0:1"),
+        (Kind::NonemptyMessageIds, "message:0:1:0:1"),
+    ] {
+        let parameters = [Parameter { kind, omittable: false, nullable: false }];
+        assert!(without_hidden(&parameters, &[Value::List(vec![Value::Text(good), Value::Text("INVALID")])], &never).is_none());
+        assert!(without_hidden(&parameters, &[Value::List(vec![Value::Text(good), Value::Int(42)])], &never).is_none());
+        assert!(without_hidden(&parameters, &[Value::List(vec![Value::Text("INVALID")])], &never).is_none());
+        assert!(without_hidden(&parameters, &[Value::List(vec![Value::Text(good)])], &never).is_some());
+    }
 }

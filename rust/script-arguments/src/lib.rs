@@ -207,6 +207,9 @@ pub fn without_hidden<'a>(
     values: &[Value<'a>],
     hidden: &dyn Fn(PeerId) -> bool,
 ) -> Option<Vec<Value<'a>>> {
+    if !check(parameters, values) {
+        return None;
+    }
     let mut visible = values.to_vec();
     for (parameter, value) in parameters.iter().zip(&mut visible) {
         match value {
