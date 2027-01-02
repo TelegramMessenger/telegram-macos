@@ -59,17 +59,6 @@ class ComposerAttributeRefreshTests: XCTestCase {
         XCTAssertNotEqual(original, different.textInputState())
     }
 
-    func testClearFormattingOnlyChangesSelectedText() {
-        let draft = ChatTextInputState(inputText: "abc😀def", selectionRange: 1 ..< 7, attributes: [
-            .bold(0 ..< 8), .animated(3 ..< 5, "😀", 123, nil, nil), .analyticsExcluded(0 ..< 8)
-        ])
-        let state = draft.textInputState()
-        let result = chatTextInputClearFormattingAttributes(state)
-        XCTAssertEqual(result.selectionRange, state.selectionRange)
-        XCTAssertEqual(result.string, state.string)
-        XCTAssertEqual(result.attributes, [.bold(0 ..< 1), .bold(7 ..< 8), .animated(3 ..< 5, "😀", 123, nil, nil), .analyticsExcluded(0 ..< 8)])
-    }
-
     func testLinkAndTextReplacementsKeepNeighborsAndAnalyticsExclusion() {
         let url = "https://example.org/new"
         let other = "https://example.org/old"
@@ -122,26 +111,6 @@ class ComposerAttributeRefreshTests: XCTestCase {
             .code(0 ..< 3), .uid(3 ..< 4, 7), .date(4 ..< 5, 1_700_000_000), .pre(5 ..< 8, "swift")
         ]).textInputState()
         XCTAssertEqual(chatTextInputAddLinkAttribute(other, selectionRange: 2 ..< 6, url: url, text: "cdef").attributes.filter { !isLink($0) }, [.pre(6 ..< 8, "swift"), .code(0 ..< 2)])
-    }
-
-    func testRemoveLinkOnlyAffectsSelectionAndKeepsOtherStyles() {
-        let url = "https://example.org"
-        let draft = ChatTextInputState(inputText: "abcdef", selectionRange: 2 ..< 4, attributes: [.bold(0 ..< 6), .url(0 ..< 6, url)])
-        let result = chatTextInputClearFormattingAttributes(draft.textInputState(), style: .url)
-        XCTAssertEqual(result.attributes, [.bold(0 ..< 6), .url(0 ..< 2, url), .url(4 ..< 6, url)])
-    }
-
-    func testChangingQuoteCollapseKeepsTheSelectionAndOverlappingFormatting() throws {
-        let text = "A👩‍💻 test B"
-        let length = text.utf16.count
-        let target = 1 ..< length - 1
-        let state = Updated_ChatTextInputState(string: text, attributes: [.quote(0 ..< length, false), .bold(0 ..< 6), .italic(7 ..< 11)], selectionRange: 6 ..< 6)
-        for keepSelection in [false, true] {
-            let changed = chatTextInputAddQuoteAttribute(state, selectionRange: target, collapsed: true, doNotUpdateSelection: keepSelection)
-            XCTAssertEqual(changed.selectionRange, keepSelection ? state.selectionRange : target)
-            XCTAssertEqual(changed.string, text)
-            XCTAssertEqual(changed.attributes, [.bold(0 ..< 6), .italic(7 ..< 11), .quote(0 ..< 1, false), .quote(1 ..< length - 1, true), .quote(length - 1 ..< length, false)])
-        }
     }
 
     func testReturnInsideAListMarkerDoesNotInsertAnotherMarker() throws {

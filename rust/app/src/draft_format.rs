@@ -333,4 +333,60 @@ mod tests {
         assert_eq!(words, vec![1, 0, 7, 0, 1, 3, 6, 0]);
         assert!(!refresh(units.len() as u64, &rreq, &mut rout[..16]));
     }
+
+    type Plain = (u8, isize, isize, usize);
+
+    fn formatted(op: &[u8], selection: (i64, i64), text: &str, marks: &[Plain]) -> (String, (i64, i64), Vec<Plain>) {
+        let mut request = op.to_vec();
+        push_i64(&mut request, selection.0);
+        push_i64(&mut request, selection.1);
+        push_u64(&mut request, text.len() as u64);
+        request.extend_from_slice(text.as_bytes());
+        push_u64(&mut request, marks.len() as u64);
+        for &(kind, start, end, payload) in marks {
+            request.push(kind);
+            push_i64(&mut request, start as i64);
+            push_i64(&mut request, end as i64);
+            push_u64(&mut request, payload as u64);
+        }
+        let data = find::<Vec<u8>>(answer_id(format(0, &request)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        let text = reader.str().unwrap().to_owned();
+        let selection = (reader.i64().unwrap(), reader.i64().unwrap());
+        let marks = (0..reader.len().unwrap())
+            .map(|_| (reader.u8().unwrap(), reader.isize().unwrap(), reader.isize().unwrap(), reader.len().unwrap()))
+            .collect();
+        assert!(reader.rest.is_empty());
+        (text, selection, marks)
+    }
+
+    #[test]
+    fn clear_formatting_only_changes_selected_text() {
+        let marks = [(0, 0, 8, 0), (9, 3, 5, 1), (12, 0, 8, 0)];
+        let result = formatted(&[1, 255], (1, 7), "abc\u{1f600}def", &marks);
+        assert_eq!(result, ("abc\u{1f600}def".to_owned(), (1, 7), vec![(0, 0, 1, 0), (0, 7, 8, 0), (9, 3, 5, 1), (12, 0, 8, 0)]));
+    }
+
+    #[test]
+    fn remove_link_only_affects_selection_and_keeps_other_styles() {
+        let result = formatted(&[1, 6], (2, 4), "abcdef", &[(0, 0, 6, 0), (6, 0, 6, 1)]);
+        assert_eq!(result.2, [(0, 0, 6, 0), (6, 0, 2, 1), (6, 4, 6, 1)]);
+    }
+
+    #[test]
+    fn changing_quote_collapse_keeps_the_selection_and_overlapping_formatting() {
+        let text = "A\u{1f469}\u{200d}\u{1f4bb} test B";
+        let length = text.encode_utf16().count() as isize;
+        let marks = [(11, 0, length, 0), (0, 0, 6, 0), (1, 7, 11, 0)];
+        for keep in [false, true] {
+            let mut op = vec![2];
+            push_i64(&mut op, 1);
+            push_i64(&mut op, length as i64 - 1);
+            op.push(if keep { 3 } else { 1 });
+            let result = formatted(&op, (6, 6), text, &marks);
+            assert_eq!(result.0, text);
+            assert_eq!(result.1, if keep { (6, 6) } else { (1, length as i64 - 1) });
+            assert_eq!(result.2, [(0, 0, 6, 0), (1, 7, 11, 0), (11, 0, 1, 0), (11, 1, length - 1, 1), (11, length - 1, length, 0)]);
+        }
+    }
 }

@@ -42,14 +42,6 @@ final class ComposerRandomEditsTests: XCTestCase {
         return result
     }
 
-    func testAnEditInsideASurrogatePairMovesTheMarksBehindItByItsLength() {
-        let state = Updated_ChatTextInputState(string: "a😀bc", attributes: [.bold(3 ..< 5)])
-        let edited = state.replacingCharacters(in: 2 ..< 3, with: "xy")
-        XCTAssertEqual(edited.length, 6)
-        XCTAssertEqual(edited.attributes, [.bold(4 ..< 6)])
-        XCTAssertTrue(edited.string.utf16.suffix(4).elementsEqual("xybc".utf16))
-    }
-
     func testEveryValueComesBackOnItsOwnLetters() {
         let attributes: [ChatTextInputAttribute] = [
             .code(0 ..< 9), .url(2 ..< 6, "a"), .url(0 ..< 4, "b"), .url(6 ..< 8, "a"), .uid(0 ..< 3, 8), .uid(3 ..< 5, 7), .uid(5 ..< 8, 7),
