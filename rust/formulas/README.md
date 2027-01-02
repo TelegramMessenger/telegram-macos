@@ -110,6 +110,10 @@ Swift dropped `%` and drew the rest of the line, so `x = 1 % note` showed the le
 
 In `\text` a space after a command with a name was drawn, so `\text{a\quad b}` had a space after the quad and `\text{\o re}` showed a gap inside the word. As in TeX, such a space now only ends the name, also for the names that are math signs. A space after a command without letters, as in `\, `, is drawn as before. This changes 575 of the 42,667 entries in `tests/layout.hashes` and 575 of the 30,825 entries in `tests/reading.hashes`.
 
+## Sizes of `\dbinom` and `\tbinom`
+
+Both were read as `\binom`, so `\dbinom` was small inside a line of text and `\tbinom` was large on its own line. As in amsmath, `\dbinom` now keeps the display size and `\tbinom` the text size. This changes 25 of the entries in `tests/layout.hashes` and 25 in `tests/reading.hashes`.
+
 ## A sign at the start
 
 Swift spaced the first minus of a matrix cell like a subtraction, so `\begin{pmatrix}-1&0\\0&-1\end{pmatrix}` showed `− 1`, and so did `\dfrac{-1}{2}`. As in TeX, a space or a style in front of a sign does not count as a part of the formula, so this minus stands at its number. `compare.py` makes the same change in the old Swift. This changes 15 of the 42,667 entries in `tests/layout.hashes`, all with a sign at the start of a cell or behind a style.
