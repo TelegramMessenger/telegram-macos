@@ -38,8 +38,8 @@ state supportsPaid = false
 state maximum = nil
 state limit = 11
 state opened = nil
-state canSave = true
-state button = ["loading": false]
+state canSave = false
+state button = ["enabled": false, "loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
 func boundedLimit(value) = max(1, min(value == nil || value == 0 ? limit : value, limit))
@@ -186,6 +186,7 @@ on change(name) {
         entities = runs
         opened = choices()
     }
+    if name == "available" && !button.loading { setSaving(false) }
 }
 
 on toggle(id) {
@@ -250,7 +251,10 @@ on submit(id) {
     if id == "emojies" { emit("primary") }
 }
 
-func setSaving(active) { canSave = !active; button = ["loading": active] }
+func setSaving(active) {
+    canSave = !active && available != nil
+    button = ["enabled": canSave, "loading": active]
+}
 
 on primary() {
     if canSave {
