@@ -429,6 +429,15 @@ scenario "conference-sidebar" {
     ])
 }
 
+scenario "conference-sidebar-long-titles" {
+    width(720)
+    strings(["VoiceChat.Invite.AddMember": "Mitglied hinzufügen", "VoiceChat.ShareInviteLink": "Einladungslink teilen"])
+    state(data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
 scenario "conference-no-sidebar" {
     width(720)
     state(data: [
