@@ -72,12 +72,14 @@ on select(id, next) {
             hexText = selectedColor()
         }
     } else if next != index && next >= 0 && next < count(colors) {
+        if parseAccentIncomplete() { ui.shake("colors.hex"); return }
         index = next
         await tint()
     }
 }
 on add(id) {
     if count(colors) < 4 {
+        if parseAccentIncomplete() { ui.shake("colors.hex"); return }
         colors = duplicatedColor(colors, index)
         index += 1
         await tint()
