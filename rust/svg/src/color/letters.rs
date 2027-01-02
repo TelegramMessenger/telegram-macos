@@ -133,12 +133,13 @@ impl LetterLook {
                 }
             }
             Name::TextAlign => {
-                self.align = match value {
-                    b"center" => 0.5,
-                    b"right" | b"end" => 1.0,
-                    b"left" | b"start" => 0.0,
-                    _ => self.align,
-                };
+                if is(b"center") {
+                    self.align = 0.5;
+                } else if is(b"right") || is(b"end") {
+                    self.align = 1.0;
+                } else if is(b"left") || is(b"start") {
+                    self.align = 0.0;
+                }
             }
             Name::LineHeight => {
                 if is(b"normal") {
