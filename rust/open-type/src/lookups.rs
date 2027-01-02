@@ -124,10 +124,10 @@ impl GlyphLookup {
         }
         for &ligature in self.ligatures_for(first) {
             let rest = self.ligature_rest(ligature);
-            let Some(places) = places(glyphs, start as isize + 1, 1, rest.len(), |part, g| rest[part] == g) else {
+            let mut end = start;
+            if !match_places(glyphs, start as isize + 1, 1, rest.len(), |part, g| rest[part] == g, |place| end = place) {
                 continue;
-            };
-            let end = places.last().copied().unwrap_or(start);
+            }
             glyphs.splice(start..=end, [ShapedGlyph { glyph: ligature.glyph, is_hidden: false, adjustment: 0 }]);
             return Some(start + 1);
         }
@@ -145,11 +145,42 @@ impl GlyphContext {
         if !self.matched.first().is_some_and(|set| set.contains(glyphs[start].glyph)) {
             return None;
         }
+        if !match_places(
+            glyphs,
+            start as isize - 1,
+            -1,
+            self.before.len(),
+            |part, g| self.before[part].contains(g),
+            |_| {},
+        ) {
+            return None;
+        }
+        let mut last = start;
+        if !match_places(
+            glyphs,
+            start as isize,
+            1,
+            self.matched.len(),
+            |part, g| self.matched[part].contains(g),
+            |place| last = place,
+        ) {
+            return None;
+        }
+        if !match_places(
+            glyphs,
+            last as isize + 1,
+            1,
+            self.after.len(),
+            |part, g| self.after[part].contains(g),
+            |_| {},
+        ) {
+            return None;
+        }
+        if self.changes.is_empty() {
+            return Some(last + 1);
+        }
         let mut matched_places =
             places(glyphs, start as isize, 1, self.matched.len(), |part, g| self.matched[part].contains(g))?;
-        let last = *matched_places.last()?;
-        places(glyphs, last as isize + 1, 1, self.after.len(), |part, g| self.after[part].contains(g))?;
-        places(glyphs, start as isize - 1, -1, self.before.len(), |part, g| self.before[part].contains(g))?;
         for &(part, lookup_id) in &self.changes {
             let Some(&place) = matched_places.get(part) else { continue };
             let Some(lookup_id) = lookup_id else { continue };
@@ -169,14 +200,14 @@ impl GlyphContext {
     }
 }
 
-fn places(
+fn match_places(
     glyphs: &[ShapedGlyph],
     start: isize,
     step: isize,
     count: usize,
     fits: impl Fn(usize, u16) -> bool,
-) -> Option<Vec<usize>> {
-    let mut found = Vec::with_capacity(count.min(glyphs.len()));
+    mut each: impl FnMut(usize),
+) -> bool {
     let mut at = start;
     for part in 0..count {
         while at >= 0
@@ -187,12 +218,23 @@ fn places(
             at += step;
         }
         if at < 0 || (at as usize) >= glyphs.len() || !fits(part, glyphs[at as usize].glyph) {
-            return None;
+            return false;
         }
-        found.push(at as usize);
+        each(at as usize);
         at += step;
     }
-    Some(found)
+    true
+}
+
+fn places(
+    glyphs: &[ShapedGlyph],
+    start: isize,
+    step: isize,
+    count: usize,
+    fits: impl Fn(usize, u16) -> bool,
+) -> Option<Vec<usize>> {
+    let mut found = Vec::with_capacity(count.min(glyphs.len()));
+    match_places(glyphs, start, step, count, fits, |place| found.push(place)).then_some(found)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -521,5 +563,64 @@ impl<'a> LookupReader<'a> {
             }
         }
         GlyphSet::from_ranges(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn glyph(id: u16, is_hidden: bool) -> ShapedGlyph {
+        ShapedGlyph { glyph: id, is_hidden, adjustment: 0 }
+    }
+
+    #[test]
+    fn ligature_and_context_matching_preserve_indices_and_empty_rest() {
+        let empty_rest = GlyphLookup {
+            ligatures: vec![Ligature { first: 1, glyph: 9, rest_start: 0, rest_len: 0 }],
+            ..Default::default()
+        };
+        let mut glyphs = vec![glyph(1, false), glyph(2, false)];
+        assert_eq!(empty_rest.apply(&[], &mut glyphs, 0), Some(1));
+        assert_eq!(glyphs.iter().map(|g| g.glyph).collect::<Vec<_>>(), vec![9, 2]);
+
+        let hidden_lig = GlyphLookup {
+            ligatures: vec![Ligature { first: 1, glyph: 8, rest_start: 0, rest_len: 2 }],
+            rest_pool: vec![2, 3],
+            ..Default::default()
+        };
+        let mut miss = vec![glyph(1, false), glyph(7, true), glyph(2, false), glyph(4, false)];
+        assert_eq!(hidden_lig.apply(&[], &mut miss, 0), None);
+        assert_eq!(miss.len(), 4);
+        let mut hit = vec![glyph(1, false), glyph(7, true), glyph(2, false), glyph(7, true), glyph(3, false), glyph(5, false)];
+        assert_eq!(hidden_lig.apply(&[], &mut hit, 0), Some(1));
+        assert_eq!(hit.iter().map(|g| g.glyph).collect::<Vec<_>>(), vec![8, 5]);
+
+        let ctx_empty = GlyphContext {
+            before: vec![GlyphSet::from_ranges(vec![(10, 10)])],
+            matched: vec![GlyphSet::from_ranges(vec![(1, 1)]), GlyphSet::from_ranges(vec![(2, 2)])],
+            after: vec![GlyphSet::from_ranges(vec![(20, 20)])],
+            changes: Vec::new(),
+        };
+        let seq = vec![glyph(10, false), glyph(7, true), glyph(1, false), glyph(7, true), glyph(2, false), glyph(7, true), glyph(20, false)];
+        assert_eq!(ctx_empty.apply(&[], &mut seq.clone(), 2), Some(5));
+        assert_eq!(ctx_empty.apply(&[], &mut vec![glyph(99, false), glyph(1, false), glyph(2, false), glyph(20, false)], 1), None);
+        assert_eq!(ctx_empty.apply(&[], &mut vec![glyph(10, false), glyph(1, false), glyph(2, false), glyph(99, false)], 1), None);
+
+        let parts = vec![hidden_lig];
+        let ctx_change = GlyphContext {
+            before: vec![GlyphSet::from_ranges(vec![(10, 10)])],
+            matched: vec![
+                GlyphSet::from_ranges(vec![(1, 1)]),
+                GlyphSet::from_ranges(vec![(2, 2)]),
+                GlyphSet::from_ranges(vec![(3, 3)]),
+                GlyphSet::from_ranges(vec![(4, 4)]),
+            ],
+            after: vec![GlyphSet::from_ranges(vec![(20, 20)])],
+            changes: vec![(0, Some(0))],
+        };
+        let mut changed = vec![glyph(10, false), glyph(1, false), glyph(2, false), glyph(3, false), glyph(4, false), glyph(20, false)];
+        assert_eq!(ctx_change.apply(&parts, &mut changed, 1), Some(3));
+        assert_eq!(changed.iter().map(|g| g.glyph).collect::<Vec<_>>(), vec![10, 8, 4, 20]);
     }
 }
