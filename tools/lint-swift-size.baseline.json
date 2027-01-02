@@ -197,7 +197,7 @@
   "packages/WebAppUI:sources": 6542,
   "packages/WebAppUI:tests": 3998,
   "packages/WidgetRenderXPC:sources": 3872,
-  "packages/WidgetRenderXPC:tests": 4110,
+  "packages/WidgetRenderXPC:tests": 3605,
   "tools/engine": 5271,
   "tools/loom-telegram-gen": 142,
   "tools/robustness": 566,
