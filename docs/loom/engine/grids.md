@@ -34,11 +34,11 @@ ScrollView {
 
 ## How it works
 
-The grid keeps the lazy list's model, so everything built for `List` applies per cell: keyed reconcile with incremental edits (`LazyEdit`), realisation near the viewport, idle prefetch and release, E-138 anchoring, `rowHeightHint`, residual motion and E-206 transitions.
+The grid keeps the lazy list's model, so everything built for `List` applies per cell: keyed reconcile with incremental edits (`LazyEdit`), realisation near the viewport and release, E-138 anchoring, `rowHeightHint`, residual motion and E-206 transitions.
 
-- **One offset per item.** `rowOffsets[i]` is the top of the grid row that holds item `i`, so all the cells of one row share an offset, and the offsets are non-decreasing. Every consumer that binary-searches offsets (realisation, the renderer's row ranges, hit windows, anchors, held positions, sticky headers) works unchanged. The places that step back to the start of a row are grid-aware: `Element.gridRowStart(i)` is used when realising the first visible row (so a row straddling the top realises every column), in the renderer's row range and in the hit window.
-- **Columns.** `Element.gridColumn(i)` is `(i - sectionStart) % columns`. The section start is found by binary search in `sectionRows`, so no per-item column array is stored. `GridGeometry` (columns, cell width, spacings, width) lives in the forEach's scroll state box, which is allocated only for lazy lists.
-- **Layout** (`LayoutEngine.lazyGrid`, `LoomCore/LazyGrid.swift`):
+- **One offset per item.** `rowOffsets[i]` is the top of the grid row that holds item `i`, so all the cells of one row share an offset, and the offsets are non-decreasing. Every consumer that binary-searches offsets (realisation, the renderer's row ranges, hit windows, anchors, held positions, sticky headers) works unchanged. The places that step back to the start of a row are grid-aware: `row_start` (in `rust/runtime/src/layout/rows.rs` of the engine) is used when realising the first visible row (so a row straddling the top realises every column), in the renderer's row range and in the hit window.
+- **Columns.** `Element.gridColumn(i)` is `(i - sectionStart) % columns`. The section start is found by binary search in the list of header rows (`section_start`), so no per-item column array is stored. The columns, cell width, spacings and width are kept with the lazy list's row state.
+- **Layout** (`lazy_grid` in `rust/runtime/src/layout/lists.rs`):
   - It measures only the realised cells whose layout is dirty, or every realised cell when the width or geometry changed.
   - A cell whose measured height differs from the stored one, or a keyed edit (`reflowFrom`), refills the offsets from the start of the affected grid row to the end. This is O(n − first changed) arithmetic and creates no elements.
   - With `cellHeight` and no sections, the refill is one multiply per item.
@@ -49,7 +49,7 @@ The grid keeps the lazy list's model, so everything built for `List` applies per
 
 Motion is per cell and comes from E-206:
 
-- **Insert.** `.transition("grow|…")`, `springGrow`, `fade`, `bounce`: a cell whose key is new appears with its transition. Cells realised by scrolling do not animate in (`Renderer.realizedRow`).
+- **Insert.** `.transition("grow|…")`, `springGrow`, `fade`, `bounce`: a cell whose key is new appears with its transition. Cells realised by scrolling do not animate in.
 - **Delete.** `.transition("…|shrink")`, `springShrink`, `fade`: the removed cell scales and fades in place while its neighbours move.
 - **Move.** A kept cell whose frame changes moves from where it is shown to its new slot with the cell's `.animation(...)`: the presets `.spring`, `.snappy`, `.bouncy` and `.interactive`, a `.animation(spring: 0.4, bounce: 0.1)` record, or `animation(duration:curve:)` with an ease. The implicit action starts from the presentation value, so a second update during a move retargets from where the cell is, without a jump. Cells that cross row boundaries slide diagonally to their new row.
 - **Without `.animation`,** cells follow the screen's `structuralAnimation`. They then animate like list rows: residual position animations relative to the anchored frame.
@@ -60,20 +60,16 @@ Motion is per cell and comes from E-206:
 `.onMove { from, to }` on the grid's `for` works on the lazy grid:
 
 - **Starting a drag.** The drag starts after the pointer moves more than 4 pt. The lifted cell follows the pointer on both axes.
-- **Picking the hole.** The hole is the slot under the pointer (`Element.gridIndex(at:)`: binary search on the offsets for the row, then the column from x).
+- **Picking the hole.** The hole is the slot under the pointer (`cell_at`: binary search on the offsets for the row, then the column from x).
 - **Range.** A cell moves only within its section, so headers stay in place.
-- **Reflow.** While dragging, `LoomRuntime.moveRow` reorders through `displayOrder`, and the other cells slide with the reorder curve. On drop, `onMove` gets `from` and `to`.
+- **Reflow.** While dragging, the runtime reorders the session's display order (`display_order`), and the other cells slide with the reorder curve. On drop, `onMove` gets `from` and `to`.
 - **Accessibility.** The Move Earlier / Move Later accessibility actions use the same index.
 
 ## Tests
 
-- `LoomUITests.LazyGridTests` covers:
-  - layout and adaptive columns, row heights, section headers and sticky headers;
-  - virtualisation, a row straddling the top, the uniform path and `rowHeightHint`;
-  - kept layers moving across rows, shrink and grow, no animation for scroll-realised cells, retargeting;
-  - anchor stability on an insert above, O(visible) edits on 30,000 cells;
-  - drag reorder across rows, section-bounded move ranges, the eager fallback.
-- `LoomTests.LazyGridLayoutTests` covers the core geometry, offsets, sections, incremental refills and the arithmetic path, without a view.
+- `rust/bridge/tests/layouts/grids.rs` in the engine covers the geometry and virtualisation: cells of a known height, whole rows built near the screen, pinned section headers, row height hints, inserts above the grid, width changes and move destinations inside a section.
+- `LoomUITests.LazyGridTests` (Mac) covers a row straddling the top, kept layers moving across rows, shrink and grow, no animation for scroll-realised cells, retargeting and drag reorder, also by accessibility.
+- `LoomTests.LazyGridLayoutTests` covers sticky rows and height hints across edits, moves inside one section and recycled and parked rows.
 
 ## Migrating a chunked grid
 
